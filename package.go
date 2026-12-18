@@ -87,8 +87,9 @@ func stage(base, original, tmp string, p Pack) {
 	files, e = os.ReadDir(original)
 	must(e)
 	for _, f := range files {
-		if !f.Type().IsRegular() || !strings.HasSuffix(strings.ToLower(f.Name()), ".spa") {
-			panic("La carpeta original contiene otros cambios. Se ha conservado intacta.")
+		name := strings.ToLower(f.Name())
+		if !f.Type().IsRegular() || strings.ContainsAny(f.Name(), `/\:`) || !strings.HasSuffix(name, ".spa") {
+			panic("Hay un elemento que Spotify no reconoce dentro de Apps. Se ha conservado intacto.")
 		}
 		copyFile(filepath.Join(original, f.Name()), filepath.Join(tmp, "Apps", f.Name()))
 	}
