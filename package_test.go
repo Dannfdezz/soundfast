@@ -32,17 +32,21 @@ func TestRestore(t *testing.T) {
 	dir := t.TempDir()
 	path := func(n string) string { return filepath.Join(dir, n) }
 	put(path("Apps/xpui.spa"), []byte("original"))
+	put(path("Apps/metadata/custom.bin"), []byte("extra"))
 	put(path("spotify.exe"), []byte("stub"))
 	stage(dir, path("Apps"), path("build"), Pack{3, "javascript", "css", "colors"})
 	cfg, e := os.ReadFile(path("build/config/config-xpui.ini"))
 	must(e)
+	if !exists(path("build/Apps/metadata/custom.bin")) {
+		t.Fatal("custom file not copied")
+	}
 	if !strings.Contains(string(cfg), "spotify_path = "+path("build")) {
 		t.Fatal("not staged")
 	}
 	put(path("new/custom"), []byte("changed"))
 	swap(path("Apps"), path("new"), path("old"))
 	swap(path("Apps"), path("old"), path("archived"))
-	if !exists(path("Apps/xpui.spa")) {
+	if !exists(path("Apps/xpui.spa")) || !exists(path("Apps/metadata/custom.bin")) {
 		t.Fatal("restore failed")
 	}
 	func() { defer func() { recover() }(); swap(path("Apps"), path("missing"), path("old")) }()

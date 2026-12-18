@@ -75,6 +75,26 @@ func extract(dir string) {
 	}
 	put(filepath.Join(dir, "LICENSE.txt"), asset("LICENSE-Spicetify.txt"))
 }
+func copyTree(src, dst string) error {
+	return filepath.WalkDir(src, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if entry.IsDir() {
+			return os.MkdirAll(target, 0700)
+		}
+		if !entry.Type().IsRegular() {
+			return fmt.Errorf("Tipo de archivo no compatible dentro de Apps. Se ha conservado intacto.")
+		}
+		copyFile(path, target)
+		return nil
+	})
+}
 func stage(base, original, tmp string, p Pack) {
 	files, e := os.ReadDir(base)
 	must(e)
@@ -87,11 +107,21 @@ func stage(base, original, tmp string, p Pack) {
 	files, e = os.ReadDir(original)
 	must(e)
 	for _, f := range files {
-		name := strings.ToLower(f.Name())
-		if !f.Type().IsRegular() || strings.ContainsAny(f.Name(), `/\:`) || !strings.HasSuffix(name, ".spa") {
-			panic("Hay un elemento que Spotify no reconoce dentro de Apps. Se ha conservado intacto.")
+		name := f.Name()
+		if name == "." || name == ".." || strings.ContainsAny(name, `/\:`) {
+			panic("Nombre de archivo no válido dentro de Apps. Se ha conservado intacto.")
 		}
-		copyFile(filepath.Join(original, f.Name()), filepath.Join(tmp, "Apps", f.Name()))
+		src := filepath.Join(original, name)
+		dst := filepath.Join(tmp, "Apps", name)
+		if f.IsDir() {
+			if err := copyTree(src, dst); err != nil {
+				panic(err)
+			}
+		} else if f.Type().IsRegular() {
+			copyFile(src, dst)
+		} else {
+			panic("Tipo de archivo no compatible dentro de Apps. Se ha conservado intacto.")
+		}
 	}
 	if !exists(filepath.Join(tmp, "Apps", "xpui.spa")) {
 		panic("No se encontró la interfaz original de Spotify.")
