@@ -1,0 +1,51 @@
+name: SoundFast by CUELLO (Windows x64)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['*.go','*.js','*.sfu','*.css','*.ini','*.ico','.github/workflows/soundfast.yml']
+permissions:
+  contents: read
+concurrency:
+  group: soundfast-windows
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - name: Fetch and verify Spicetify 2.46.7
+        shell: pwsh
+        run: |
+          Invoke-WebRequest 'https://github.com/spicetify/cli/releases/download/v2.46.7/spicetify-2.46.7-windows-x64.zip' -OutFile win.zip
+          if ((Get-FileHash win.zip).Hash -ne 'c5a723d31eae529ba13f6922a7a027124238c7f3da7edd182a73eab03c447e9e') {throw 'Integrity check failed'}
+          go install github.com/akavel/rsrc@v0.10.2
+          if ($LASTEXITCODE) {exit 1}
+          & "$(go env GOPATH)\bin\rsrc.exe" -arch amd64 -ico soundfast.ico -o icon_windows_amd64.syso
+      - name: Test and compile
+        shell: bash
+        run: |
+          set -euo pipefail
+          node filter.test.cjs
+          go test -buildvcs=false -v .
+          go build -buildvcs=false -trimpath -ldflags="-s -w -H=windowsgui" -o SoundFast.exe .
+          sha256sum SoundFast.exe SoundFast.sfu > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Publish Windows release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v1.0.$GITHUB_RUN_NUMBER"
+          gh release create "$tag" SoundFast.exe SoundFast.sfu SHA256SUMS.txt LICENSE-Spicetify.txt --target "$GITHUB_SHA" --title "SoundFast $tag · Windows x64" --notes "Descarga SoundFast.exe. Necesita Spotify de escritorio de spotify.com. Incluye tema, acceso al ecualizador nativo y filtro de anuncios experimental. Mantén Mayús al abrirlo para restaurar. Las pruebas automatizadas no incluyen una cuenta real." --latest

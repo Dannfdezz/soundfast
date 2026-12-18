@@ -1,0 +1,7 @@
+*.exe
+*.zip
+*.syso
+*.key
+!public.key
+*.log
+.env
